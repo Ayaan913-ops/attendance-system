@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/client";
-import Link from "next/link";
 
 type Student = {
   id: string;
   name: string;
+  class: string;
 };
 
 type Subject = {
@@ -20,11 +20,11 @@ type AssignedSubject = {
 
   students: {
     name: string;
+    class: string;
   }[];
 
   subjects: {
     subject_name: string;
-    class: string;
   }[];
 };
 
@@ -34,63 +34,101 @@ export default function AssignSubjectsPage() {
 
   const [students, setStudents] = useState<Student[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [assignedSubjects, setAssignedSubjects] = useState<AssignedSubject[]>([]);
 
+  const [selectedClass, setSelectedClass] = useState("");
   const [selectedStudent, setSelectedStudent] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("");
 
-  const [assignedSubjects, setAssignedSubjects] = useState<
-    AssignedSubject[]
-  >([]);
+  const [filterClass, setFilterClass] = useState("");
+  const [filterStudent, setFilterStudent] = useState("");
+
+  // =========================
+  // FETCH STUDENTS
+  // =========================
 
   async function fetchStudents() {
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("students")
-      .select("*");
+      .select("*")
+      .order("name");
 
-    setStudents((data as Student[]) || []);
+    if (error) {
+      console.log(error);
+      return;
+    }
+
+    setStudents(data || []);
   }
+
+  // =========================
+  // FETCH SUBJECTS
+  // =========================
 
   async function fetchSubjects() {
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("subjects")
-      .select("*");
+      .select("*")
+      .order("subject_name");
 
-    setSubjects((data as Subject[]) || []);
+    if (error) {
+      console.log(error);
+      return;
+    }
+
+    setSubjects(data || []);
   }
+
+  // =========================
+  // FETCH ASSIGNED SUBJECTS
+  // =========================
 
   async function fetchAssignedSubjects() {
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("student_subjects")
       .select(`
         id,
-        students(name),
-        subjects(subject_name, class)
+        students (
+          name,
+          class
+        ),
+        subjects (
+          subject_name
+        )
       `);
 
-    setAssignedSubjects(
-      (data as AssignedSubject[]) || []
-    );
+    if (error) {
+      console.log(error);
+      return;
+    }
+
+    setAssignedSubjects((data as any) || []);
   }
+
+  // =========================
+  // LOAD EVERYTHING
+  // =========================
 
   useEffect(() => {
 
-    const loadData = async () => {
-
+    async function loadData() {
       await fetchStudents();
-
       await fetchSubjects();
-
       await fetchAssignedSubjects();
-    };
+    }
 
     loadData();
 
   }, []);
 
-  async function handleAssignSubject() {
+  // =========================
+  // ASSIGN SUBJECT
+  // =========================
+
+  async function assignSubject() {
 
     if (!selectedStudent || !selectedSubject) {
       alert("Please select student and subject");
@@ -117,10 +155,14 @@ export default function AssignSubjectsPage() {
     fetchAssignedSubjects();
   }
 
-  async function handleDeleteAssignment(id: string) {
+  // =========================
+  // DELETE SUBJECT
+  // =========================
+
+  async function deleteAssignment(id: string) {
 
     const confirmDelete = confirm(
-      "Remove assigned subject?"
+      "Delete this subject assignment?"
     );
 
     if (!confirmDelete) return;
@@ -138,130 +180,175 @@ export default function AssignSubjectsPage() {
     fetchAssignedSubjects();
   }
 
+  // =========================
+  // FILTERED STUDENTS
+  // =========================
+
+  const filteredStudents = selectedClass
+    ? students.filter(
+        (student) => student.class === selectedClass
+      )
+    : students;
+
+  // =========================
+  // FILTERED ASSIGNMENTS
+  // =========================
+
+  const filteredAssignments = assignedSubjects.filter(
+    (item) => {
+
+      const classMatch = filterClass
+        ? item.students?.[0]?.class === filterClass
+        : true;
+
+      const studentMatch = filterStudent
+        ? item.students?.[0]?.name === filterStudent
+        : true;
+
+      return classMatch && studentMatch;
+    }
+  );
+
   return (
-    <div className="min-h-screen bg-slate-900 text-white flex">
+    <div className="min-h-screen bg-[#020617] text-white flex">
 
       {/* SIDEBAR */}
 
-      <div className="w-[250px] bg-slate-800 p-6">
+      <div className="w-[220px] bg-[#081028] border-r border-slate-800 p-5">
 
-        <h1 className="text-3xl font-bold mb-10">
-          NAS ATTENDS
+        <h1 className="text-4xl font-extrabold leading-tight mb-10">
+          NAS
+          <br />
+          ATTENDS
         </h1>
 
-        <div className="space-y-4">
+        <div className="space-y-3">
 
-          <Link href="/admin-dashboard">
-            <button className="w-full text-left hover:bg-slate-700 p-3 rounded-lg transition">
-              Dashboard
-            </button>
-          </Link>
+          <button className="w-full text-left p-3 rounded-2xl hover:bg-slate-800 transition">
+            Dashboard
+          </button>
 
-          <Link href="/admin-dashboard/students">
-            <button className="w-full text-left hover:bg-slate-700 p-3 rounded-lg transition">
-              Students
-            </button>
-          </Link>
+          <button className="w-full text-left p-3 rounded-2xl hover:bg-slate-800 transition">
+            Students
+          </button>
 
-          <Link href="/admin-dashboard/teachers">
-            <button className="w-full text-left hover:bg-slate-700 p-3 rounded-lg transition">
-              Teachers
-            </button>
-          </Link>
+          <button className="w-full text-left p-3 rounded-2xl hover:bg-slate-800 transition">
+            Teachers
+          </button>
 
-          <Link href="/admin-dashboard/subjects">
-            <button className="w-full text-left hover:bg-slate-700 p-3 rounded-lg transition">
-              Subjects
-            </button>
-          </Link>
+          <button className="w-full text-left p-3 rounded-2xl hover:bg-slate-800 transition">
+            Subjects
+          </button>
 
-          <Link href="/admin-dashboard/assign-subjects">
-            <button className="w-full text-left bg-blue-600 p-3 rounded-lg">
-              Assign Subjects
-            </button>
-          </Link>
+          <button className="w-full text-left bg-blue-600 p-3 rounded-2xl">
+            Assign Subjects
+          </button>
 
         </div>
 
       </div>
 
-      {/* MAIN CONTENT */}
+      {/* MAIN */}
 
       <div className="flex-1 p-8">
 
-        <h1 className="text-4xl font-bold mb-8">
+        <h1 className="text-5xl font-extrabold mb-8">
           Assign Subjects
         </h1>
 
-        {/* ASSIGN FORM */}
+        {/* FILTER BY CLASS */}
 
-        <div className="bg-slate-800 p-6 rounded-2xl mb-8">
+        <div className="bg-[#1e293b] rounded-3xl p-6 mb-6">
 
-          <h2 className="text-2xl font-bold mb-6">
+          <h2 className="text-3xl font-bold mb-4">
+            Filter By Class
+          </h2>
+
+          <select
+            value={selectedClass}
+            onChange={(e) => setSelectedClass(e.target.value)}
+            className="w-full bg-[#334155] p-4 rounded-2xl outline-none"
+          >
+
+            <option value="">All Classes</option>
+
+            <option value="6">Class 6</option>
+            <option value="7">Class 7</option>
+            <option value="8">Class 8</option>
+            <option value="9">Class 9</option>
+            <option value="10">Class 10</option>
+
+          </select>
+
+        </div>
+
+        {/* ASSIGN SUBJECT */}
+
+        <div className="bg-[#1e293b] rounded-3xl p-6 mb-6">
+
+          <h2 className="text-3xl font-bold mb-5">
             Assign Subject To Student
           </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid md:grid-cols-2 gap-4">
 
-            {/* STUDENT SELECT */}
+            {/* STUDENT */}
 
             <select
               value={selectedStudent}
-              onChange={(e) =>
-                setSelectedStudent(e.target.value)
-              }
-              className="bg-slate-700 p-3 rounded-lg outline-none"
+              onChange={(e) => setSelectedStudent(e.target.value)}
+              className="bg-[#334155] p-4 rounded-2xl outline-none"
             >
 
-              <option value="">
-                Select Student
-              </option>
+              <option value="">Select Student</option>
 
-              {students.map((student) => (
+              {filteredStudents.map((student) => (
 
                 <option
                   key={student.id}
                   value={student.id}
                 >
-                  {student.name}
+                  {student.name} - Class {student.class}
                 </option>
 
               ))}
 
             </select>
 
-            {/* SUBJECT SELECT */}
+            {/* SUBJECT */}
 
             <select
               value={selectedSubject}
-              onChange={(e) =>
-                setSelectedSubject(e.target.value)
-              }
-              className="bg-slate-700 p-3 rounded-lg outline-none"
+              onChange={(e) => setSelectedSubject(e.target.value)}
+              className="bg-[#334155] p-4 rounded-2xl outline-none"
             >
 
-              <option value="">
-                Select Subject
-              </option>
+              <option value="">Select Subject</option>
 
-              {subjects.map((subject) => (
+              {subjects
+                .filter((subject) =>
+                  selectedClass
+                    ? subject.class === selectedClass
+                    : true
+                )
+                .map((subject) => (
 
-                <option
-                  key={subject.id}
-                  value={subject.id}
-                >
-                  {subject.subject_name} - {subject.class}
-                </option>
+<option
+  key={subject.id}
+  value={subject.id}
+>
+  {subject.subject_name} - Class {subject.class}
+</option>
 
-              ))}
+                ))}
 
             </select>
 
           </div>
 
           <button
-            onClick={handleAssignSubject}
-            className="bg-blue-600 hover:bg-blue-700 px-6 py-3 rounded-lg mt-6"
+            onClick={assignSubject}
+            className="mt-5 bg-blue-600 hover:bg-blue-700 px-6 py-3 rounded-2xl font-semibold transition"
           >
             Assign Subject
           </button>
@@ -270,49 +357,114 @@ export default function AssignSubjectsPage() {
 
         {/* ASSIGNED SUBJECTS */}
 
-        <div className="bg-slate-800 p-6 rounded-2xl">
+        <div className="bg-[#1e293b] rounded-3xl p-6">
 
-          <h2 className="text-2xl font-bold mb-6">
-            Assigned Subjects
-          </h2>
+          <div className="flex justify-between items-center mb-6">
+
+            <h2 className="text-3xl font-bold">
+              Assigned Subjects
+            </h2>
+
+            <div className="flex gap-3">
+
+              {/* FILTER CLASS */}
+
+              <select
+                value={filterClass}
+                onChange={(e) => setFilterClass(e.target.value)}
+                className="bg-[#334155] px-4 py-3 rounded-2xl"
+              >
+
+                <option value="">All Classes</option>
+
+                <option value="6">Class 6</option>
+                <option value="7">Class 7</option>
+                <option value="8">Class 8</option>
+                <option value="9">Class 9</option>
+                <option value="10">Class 10</option>
+
+              </select>
+
+              {/* FILTER STUDENT */}
+
+              <select
+                value={filterStudent}
+                onChange={(e) => setFilterStudent(e.target.value)}
+                className="bg-[#334155] px-4 py-3 rounded-2xl"
+              >
+
+                <option value="">All Students</option>
+
+                {students
+                  .filter((student) =>
+                    filterClass
+                      ? student.class === filterClass
+                      : true
+                  )
+                  .map((student) => (
+
+                    <option
+                      key={student.id}
+                      value={student.name}
+                    >
+                      {student.name}
+                    </option>
+
+                  ))}
+
+              </select>
+
+            </div>
+
+          </div>
+
+          {/* LIST */}
 
           <div className="space-y-4">
 
-            {assignedSubjects.map((item) => (
+            {filteredAssignments.length > 0 ? (
 
-              <div
-                key={item.id}
-                className="bg-slate-700 p-4 rounded-xl flex justify-between items-center"
-              >
+              filteredAssignments.map((item) => (
 
-                <div>
+                <div
+                  key={item.id}
+                  className="bg-[#334155] rounded-2xl p-5 flex justify-between items-center"
+                >
 
-                  <h3 className="text-xl font-semibold">
-                    {item.students?.[0]?.name}
-                  </h3>
+                  <div>
 
-                  <p className="text-slate-400">
-                    {item.subjects?.[0]?.subject_name}
-                  </p>
+                    <h3 className="text-2xl font-bold">
+                      {item.subjects?.[0]?.subject_name}
+                    </h3>
 
-                  <p className="text-slate-500 text-sm">
-                    {item.subjects?.[0]?.class}
-                  </p>
+                    <p className="text-slate-300 mt-1">
+                      {item.students?.[0]?.name}
+                      {" — "}
+                      Class {item.students?.[0]?.class}
+                    </p>
+
+                  </div>
+
+                  <button
+                    onClick={() =>
+                      deleteAssignment(item.id)
+                    }
+                    className="bg-red-600 hover:bg-red-700 px-5 py-2 rounded-xl font-semibold transition"
+                  >
+                    Delete
+                  </button>
 
                 </div>
 
-                <button
-                  onClick={() =>
-                    handleDeleteAssignment(item.id)
-                  }
-                  className="bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg"
-                >
-                  Remove
-                </button>
+              ))
 
+            ) : (
+
+              <div className="bg-[#334155] rounded-2xl p-8 text-center text-slate-300">
+                No assigned subjects found.
               </div>
 
-            ))}
+            )}
 
           </div>
 

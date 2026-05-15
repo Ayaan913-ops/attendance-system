@@ -1,424 +1,244 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/client";
 import { useRouter } from "next/navigation";
-
-import {
-  BookOpen,
-  GraduationCap,
-  CalendarCheck,
-  LogOut,
-  CheckCircle,
-  XCircle,
-} from "lucide-react";
+import { BookOpen, GraduationCap, CalendarCheck } from "lucide-react";
 
 type Subject = {
-  id: string;
   subject_name: string;
   teacher_name: string;
-  class: string;
-};
-
-type Attendance = {
-  id: string;
-  subject_name: string;
-  status: string;
-  created_at: string;
-};
-
-type Student = {
-  id: string;
-  name: string;
-  email: string;
-  class: string;
 };
 
 export default function StudentDashboard() {
-
   const supabase = createClient();
   const router = useRouter();
 
-  const [student, setStudent] = useState<Student | null>(null);
+  const [studentName, setStudentName] = useState("");
+  const [studentEmail, setStudentEmail] = useState("");
+  const [studentClass, setStudentClass] = useState("");
+
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [attendance, setAttendance] = useState<Attendance[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [attendancePercent, setAttendancePercent] = useState(0);
 
-  // =========================
-  // LOAD DASHBOARD
-  // =========================
+  async function loadDashboard() {
+    const email = localStorage.getItem("studentEmail");
 
-  useEffect(() => {
-
-    async function loadDashboard() {
-
-      const studentEmail = localStorage.getItem("studentEmail");
-
-      if (!studentEmail) {
-        router.push("/");
-        return;
-      }
-
-      // =========================
-      // GET STUDENT
-      // =========================
-
-      const { data: studentData, error: studentError } = await supabase
-        .from("students")
-        .select("*")
-        .eq("email", studentEmail)
-        .single();
-
-      if (studentError || !studentData) {
-
-        localStorage.removeItem("studentEmail");
-        localStorage.removeItem("studentName");
-
-        router.push("/");
-        return;
-      }
-
-      setStudent(studentData);
-
-      // =========================
-      // GET SUBJECTS
-      // =========================
-
-      const { data: subjectsData } = await supabase
-        .from("subjects")
-        .select("*")
-        .eq("class", studentData.class);
-
-      setSubjects(subjectsData || []);
-
-      // =========================
-      // GET ATTENDANCE
-      // =========================
-
-      const { data: attendanceData } = await supabase
-        .from("attendance")
-        .select("*")
-        .eq("student_email", studentEmail)
-        .order("created_at", { ascending: false });
-
-      setAttendance(attendanceData || []);
-
-      setLoading(false);
+    if (!email) {
+      router.push("/");
+      return;
     }
 
+    setStudentEmail(email);
+
+    // =========================
+    // FETCH STUDENT
+    // =========================
+
+    const { data: student, error: studentError } = await supabase
+      .from("students")
+      .select("*")
+      .eq("email", email)
+      .single();
+
+    if (studentError || !student) {
+      router.push("/");
+      return;
+    }
+
+    setStudentName(student.name);
+    setStudentClass(student.class);
+
+    // =========================
+    // FETCH SUBJECTS
+    // =========================
+
+    const { data: subjectData, error: subjectError } = await supabase
+      .from("student_subjects")
+      .select(`
+        id,
+        subjects (
+          subject_name,
+          teacher_name
+        )
+      `)
+      .eq("student_id", student.id);
+
+    if (subjectError) {
+      console.log(subjectError);
+    }
+
+    const formattedSubjects =
+      subjectData?.map((item: any) => ({
+        subject_name: item.subjects?.subject_name,
+        teacher_name: item.subjects?.teacher_name,
+      })) || [];
+
+    setSubjects(formattedSubjects);
+
+    // =========================
+    // FETCH ATTENDANCE
+    // =========================
+
+    const { data: attendanceData } = await supabase
+      .from("attendance")
+      .select("*")
+      .eq("student_id", student.id);
+
+    if (attendanceData && attendanceData.length > 0) {
+      const present = attendanceData.filter(
+        (a: any) => a.status === "Present"
+      ).length;
+
+      const percent = Math.round(
+        (present / attendanceData.length) * 100
+      );
+
+      setAttendancePercent(percent);
+    } else {
+      setAttendancePercent(0);
+    }
+  }
+
+  useEffect(() => {
     loadDashboard();
-
-  }, [router, supabase]);
-
-  // =========================
-  // ATTENDANCE %
-  // =========================
-
-  const attendancePercent = useMemo(() => {
-
-    if (attendance.length === 0) return 0;
-
-    const present = attendance.filter(
-      (a) => a.status === "present"
-    ).length;
-
-    return Math.round((present / attendance.length) * 100);
-
-  }, [attendance]);
-
-  // =========================
-  // GROUP ATTENDANCE
-  // =========================
-
-  const groupedAttendance = useMemo(() => {
-
-    const grouped: Record<string, Attendance[]> = {};
-
-    attendance.forEach((item) => {
-
-      const date = new Date(item.created_at).toLocaleDateString();
-
-      if (!grouped[date]) {
-        grouped[date] = [];
-      }
-
-      grouped[date].push(item);
-
-    });
-
-    return grouped;
-
-  }, [attendance]);
-
-  // =========================
-  // LOGOUT
-  // =========================
+  }, []);
 
   function handleLogout() {
-
     localStorage.removeItem("studentEmail");
     localStorage.removeItem("studentName");
 
     router.push("/");
   }
 
-  // =========================
-  // LOADING
-  // =========================
-
-  if (loading) {
-
-    return (
-      <div className="min-h-screen bg-[#020617] flex items-center justify-center text-white text-2xl">
-        Loading...
-      </div>
-    );
-
-  }
-
   return (
-
-    <div className="min-h-screen bg-[#020617] flex">
+    <div className="min-h-screen bg-[#020617] text-white flex">
 
       {/* SIDEBAR */}
 
-      <div className="w-[190px] bg-[#081028] border-r border-slate-800 p-4 flex flex-col justify-between">
+      <div className="w-[220px] bg-[#081028] border-r border-slate-800 p-5">
 
-        <div>
+        <h1 className="text-4xl font-extrabold leading-tight mb-10">
+          NAS
+          <br />
+          ATTENDS
+        </h1>
 
-          {/* LOGO */}
-
-          <h1 className="text-3xl font-black text-white leading-tight mb-8">
-            NAS
-            <br />
-            ATTENDS
-          </h1>
-
-          {/* DASHBOARD BUTTON */}
-
-          <button className="w-full bg-blue-600 text-white py-3 rounded-2xl font-semibold text-base">
-            Dashboard
-          </button>
-
-        </div>
-
-        {/* USER */}
-
-        <div className="bg-[#0f172a] border border-slate-800 rounded-2xl p-3">
-
-          <div className="flex items-center gap-3">
-
-            <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold">
-
-              {student?.name?.charAt(0)}
-
-            </div>
-
-            <div>
-
-              <p className="text-slate-400 text-xs">
-                Logged in as
-              </p>
-
-              <h2 className="text-white font-semibold text-sm">
-                {student?.name}
-              </h2>
-
-            </div>
-
-          </div>
-
-        </div>
+        <button className="w-full bg-blue-600 py-3 rounded-2xl font-semibold">
+          Dashboard
+        </button>
 
       </div>
 
       {/* MAIN */}
 
-      <div className="flex-1 p-5 overflow-y-auto">
+      <div className="flex-1 p-6">
 
         {/* TOP */}
 
         <div className="flex justify-between items-start mb-6">
 
           <div>
-
-            <h1 className="text-4xl font-bold text-white">
+            <h1 className="text-5xl font-extrabold">
               Student Dashboard
             </h1>
 
-            <p className="text-slate-400 text-base mt-1">
-              Welcome back, {student?.name} 👋
+            <p className="text-slate-400 mt-2 text-lg">
+              Welcome back, {studentName} 👋
             </p>
-
           </div>
-
-          {/* LOGOUT */}
 
           <button
             onClick={handleLogout}
-            className="bg-red-600 hover:bg-red-700 transition text-white px-6 py-3 rounded-2xl flex items-center gap-2 font-semibold"
+            className="bg-red-600 hover:bg-red-700 transition px-6 py-3 rounded-2xl font-semibold"
           >
-
-            <LogOut size={18} />
-
             Logout
-
           </button>
 
         </div>
 
-        {/* STATS */}
+        {/* CARDS */}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
 
-          {/* SUBJECTS */}
-
-          <div className="bg-[#081028] border border-slate-800 rounded-2xl p-5 flex justify-between items-center">
-
+          <div className="bg-[#081028] border border-slate-800 rounded-3xl p-5 flex justify-between items-center">
             <div>
-
-              <p className="text-slate-400 text-base">
+              <p className="text-slate-400 text-lg">
                 Subjects
               </p>
 
-              <h2 className="text-4xl font-bold text-white mt-2">
+              <h2 className="text-5xl font-bold mt-2">
                 {subjects.length}
               </h2>
-
             </div>
 
-            <BookOpen className="text-blue-400" size={42} />
-
+            <BookOpen size={50} className="text-blue-400" />
           </div>
 
-          {/* CLASS */}
-
-          <div className="bg-[#081028] border border-slate-800 rounded-2xl p-5 flex justify-between items-center">
-
+          <div className="bg-[#081028] border border-slate-800 rounded-3xl p-5 flex justify-between items-center">
             <div>
-
-              <p className="text-slate-400 text-base">
+              <p className="text-slate-400 text-lg">
                 Class
               </p>
 
-              <h2 className="text-4xl font-bold text-white mt-2">
-                {student?.class}
+              <h2 className="text-5xl font-bold mt-2">
+                {studentClass}
               </h2>
-
             </div>
 
-            <GraduationCap className="text-cyan-400" size={42} />
-
+            <GraduationCap size={50} className="text-cyan-400" />
           </div>
 
-          {/* ATTENDANCE */}
-
-          <div className="bg-[#081028] border border-slate-800 rounded-2xl p-5 flex justify-between items-center">
-
+          <div className="bg-[#081028] border border-slate-800 rounded-3xl p-5 flex justify-between items-center">
             <div>
-
-              <p className="text-slate-400 text-base">
+              <p className="text-slate-400 text-lg">
                 Attendance
               </p>
 
-              <h2 className="text-4xl font-bold text-white mt-2">
+              <h2 className="text-5xl font-bold mt-2">
                 {attendancePercent}%
               </h2>
-
             </div>
 
-            <CalendarCheck className="text-purple-400" size={42} />
-
+            <CalendarCheck size={50} className="text-purple-400" />
           </div>
 
         </div>
 
         {/* SUBJECTS */}
 
-        <div className="bg-[#081028] border border-slate-800 rounded-3xl p-5 mb-8">
+        <div className="bg-[#081028] border border-slate-800 rounded-3xl p-6">
 
-          <h2 className="text-2xl font-bold text-white mb-5">
+          <h2 className="text-3xl font-bold mb-6">
             Subjects & Teachers
           </h2>
 
           <div className="space-y-4">
 
-            {subjects.map((subject) => (
+            {subjects.length > 0 ? (
+              subjects.map((subject, index) => (
 
-              <div
-                key={subject.id}
-                className="bg-[#0f172a] border border-slate-800 rounded-2xl p-4"
-              >
+                <div
+                  key={index}
+                  className="bg-[#0f172a] border border-slate-800 rounded-2xl p-5"
+                >
 
-                <h3 className="text-xl font-bold text-white">
-                  {subject.subject_name}
-                </h3>
+                  <h3 className="text-2xl font-bold">
+                    {subject.subject_name}
+                  </h3>
 
-                <p className="text-slate-400 mt-1 text-sm">
-                  Teacher: {subject.teacher_name}
-                </p>
-
-              </div>
-
-            ))}
-
-          </div>
-
-        </div>
-
-        {/* ATTENDANCE */}
-
-        <div className="bg-[#081028] border border-slate-800 rounded-3xl p-5">
-
-          <h2 className="text-2xl font-bold text-white mb-5">
-            Daily Attendance
-          </h2>
-
-          <div className="space-y-4">
-
-            {Object.entries(groupedAttendance).map(([date, items]) => (
-
-              <div
-                key={date}
-                className="bg-[#0f172a] border border-slate-800 rounded-2xl p-4"
-              >
-
-                <h3 className="text-white font-bold text-lg mb-4">
-                  {date}
-                </h3>
-
-                <div className="flex flex-wrap gap-3">
-
-                  {items.map((item) => (
-
-                    <div
-                      key={item.id}
-                      className={`flex items-center gap-2 px-4 py-2 rounded-xl text-white text-sm font-medium ${
-                        item.status === "present"
-                          ? "bg-green-600"
-                          : "bg-red-600"
-                      }`}
-                    >
-
-                      <span>
-                        {item.subject_name}
-                      </span>
-
-                      {item.status === "present" ? (
-                        <CheckCircle size={16} />
-                      ) : (
-                        <XCircle size={16} />
-                      )}
-
-                    </div>
-
-                  ))}
+                  <p className="text-slate-400 mt-2 text-lg">
+                    Teacher: {subject.teacher_name}
+                  </p>
 
                 </div>
 
+              ))
+            ) : (
+              <div className="bg-[#0f172a] border border-slate-800 rounded-2xl p-6 text-center text-slate-400">
+                No subjects assigned yet.
               </div>
-
-            ))}
+            )}
 
           </div>
 
