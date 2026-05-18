@@ -18,16 +18,11 @@ type Subject = {
 type AssignedSubject = {
   id: string;
 
-  students: {
-    name: string;
-    class: string;
-  }[];
+  student_name: string;
+  student_class: string;
 
-  subjects: {
-    subject_name: string;
-  }[];
+  subject_name: string;
 };
-
 export default function AssignSubjectsPage() {
 
   const supabase = createClient();
@@ -85,28 +80,50 @@ export default function AssignSubjectsPage() {
   // FETCH ASSIGNED SUBJECTS
   // =========================
 
-  async function fetchAssignedSubjects() {
+async function fetchAssignedSubjects() {
 
-    const { data, error } = await supabase
-      .from("student_subjects")
-      .select(`
-        id,
-        students (
-          name,
-          class
-        ),
-        subjects (
-          subject_name
-        )
-      `);
+  const { data: assignments, error } = await supabase
+    .from("student_subjects")
+    .select("*");
 
-    if (error) {
-      console.log(error);
-      return;
-    }
-
-    setAssignedSubjects((data as any) || []);
+  if (error) {
+    console.log(error);
+    return;
   }
+
+  const finalData = [];
+
+  for (const item of assignments || []) {
+
+    // FETCH STUDENT
+
+    const { data: student } = await supabase
+      .from("students")
+      .select("name, class")
+      .eq("id", item.student_id)
+      .single();
+
+    // FETCH SUBJECT
+
+    const { data: subject } = await supabase
+      .from("subjects")
+      .select("subject_name")
+      .eq("id", item.subject_id)
+      .single();
+
+  finalData.push({
+  id: item.id,
+
+  student_name: student?.name || "Unknown",
+  student_class: student?.class || "No Class",
+
+  subject_name: subject?.subject_name || "No Subject",
+});
+
+  }
+
+  setAssignedSubjects(finalData as any);
+}
 
   // =========================
   // LOAD EVERYTHING
@@ -197,13 +214,13 @@ export default function AssignSubjectsPage() {
   const filteredAssignments = assignedSubjects.filter(
     (item) => {
 
-      const classMatch = filterClass
-        ? item.students?.[0]?.class === filterClass
-        : true;
+   const classMatch = filterClass
+  ? item.student_class === filterClass
+  : true;
 
-      const studentMatch = filterStudent
-        ? item.students?.[0]?.name === filterStudent
-        : true;
+   const studentMatch = filterStudent
+  ? item.student_name === filterStudent
+  : true;
 
       return classMatch && studentMatch;
     }
@@ -433,15 +450,15 @@ export default function AssignSubjectsPage() {
 
                   <div>
 
-                    <h3 className="text-2xl font-bold">
-                      {item.subjects?.[0]?.subject_name}
-                    </h3>
+<h3 className="text-2xl font-bold">
+  {item.subject_name}
+</h3>
 
-                    <p className="text-slate-300 mt-1">
-                      {item.students?.[0]?.name}
-                      {" — "}
-                      Class {item.students?.[0]?.class}
-                    </p>
+<p className="text-slate-300 mt-1">
+  {item.student_name}
+  {" — "}
+  Class {item.student_class}
+</p>
 
                   </div>
 
